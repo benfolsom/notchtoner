@@ -9,6 +9,7 @@ the frequency of the ringing in your ears.
 
 import argparse
 import sys
+import time
 
 import numpy as np
 import sounddevice as sd
@@ -82,10 +83,15 @@ def play_test_tone(frequency, duration=5, volume=0.2):
     # Tracking variables
     elapsed_samples = [0]
     total_samples = int(duration * sample_rate)
+    stop_flag = [False]
 
     def audio_callback(outdata, frames, time_info, status):
         if status:
             print(f"Status: {status}")
+
+        # Check if we've been asked to stop
+        if stop_flag[0]:
+            raise sd.CallbackStop()
 
         # Check if we've reached the duration
         if elapsed_samples[0] >= total_samples:
@@ -116,9 +122,14 @@ def play_test_tone(frequency, duration=5, volume=0.2):
         with sd.OutputStream(
             samplerate=sample_rate, channels=1, callback=audio_callback, dtype="float32"
         ):
-            sd.sleep(int(duration * 1000))  # Sleep in milliseconds
+            # Sleep in small chunks for better Ctrl+C responsiveness
+            start_time = time.time()
+            while time.time() - start_time < duration:
+                time.sleep(0.1)  # Check every 100ms
         print("\nPlayback complete!")
     except KeyboardInterrupt:
+        stop_flag[0] = True
+        time.sleep(0.2)  # Give callback time to stop
         print(
             f"\nPlayback stopped by user after {elapsed_samples[0] / sample_rate:.1f} seconds."
         )
@@ -158,12 +169,17 @@ def play_notched_white_noise(notch_freq, duration=60, volume=0.2, quality_factor
     elapsed_samples = [0]
     total_samples = int(duration * sample_rate)
     last_progress = [0]
+    stop_flag = [False]
 
     def audio_callback(outdata, frames, time_info, status):
         nonlocal zi
 
         if status:
             print(f"Status: {status}")
+
+        # Check if we've been asked to stop
+        if stop_flag[0]:
+            raise sd.CallbackStop()
 
         # Check if we've reached the duration
         if elapsed_samples[0] >= total_samples:
@@ -208,9 +224,14 @@ def play_notched_white_noise(notch_freq, duration=60, volume=0.2, quality_factor
         with sd.OutputStream(
             samplerate=sample_rate, channels=1, callback=audio_callback, dtype="float32"
         ):
-            sd.sleep(int(duration * 1000))  # Sleep in milliseconds
+            # Sleep in small chunks for better Ctrl+C responsiveness
+            start_time = time.time()
+            while time.time() - start_time < duration:
+                time.sleep(0.1)  # Check every 100ms
         print("\nPlayback complete!")
     except KeyboardInterrupt:
+        stop_flag[0] = True
+        time.sleep(0.2)  # Give callback time to stop
         print(
             f"\nPlayback stopped by user after {elapsed_samples[0] / sample_rate:.1f} seconds."
         )

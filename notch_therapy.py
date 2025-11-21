@@ -7,10 +7,12 @@ This is used for tinnitus therapy - the notch frequency should match
 the frequency of the ringing in your ears.
 """
 
+import argparse
+import sys
+
 import numpy as np
 import sounddevice as sd
 from scipy import signal
-import argparse
 
 
 def create_notch_filter(notch_freq, sample_rate=44100, quality_factor=30):
@@ -112,16 +114,22 @@ def play_test_tone(frequency, duration=5, volume=0.2):
 
     try:
         with sd.OutputStream(
-            samplerate=sample_rate, channels=1, callback=audio_callback
+            samplerate=sample_rate, channels=1, callback=audio_callback, dtype="float32"
         ):
             sd.sleep(int(duration * 1000))  # Sleep in milliseconds
         print("\nPlayback complete!")
     except KeyboardInterrupt:
         print(
-            f"\nPlayback stopped by user after {elapsed_samples[0]/sample_rate:.1f} seconds."
+            f"\nPlayback stopped by user after {elapsed_samples[0] / sample_rate:.1f} seconds."
         )
     except Exception as e:
-        print(f"\nPlayback stopped: {e}")
+        print(f"\nError during playback: {e}")
+        print("\nTroubleshooting:")
+        print("- Run with --list-devices to see available audio devices")
+        print("- Use --device <number> to select a specific device")
+        print(
+            "- Check if your audio system is working (try playing audio in another app)"
+        )
 
 
 def play_notched_white_noise(notch_freq, duration=60, volume=0.2, quality_factor=30):
@@ -135,7 +143,7 @@ def play_notched_white_noise(notch_freq, duration=60, volume=0.2, quality_factor
         quality_factor: Q factor for notch filter
     """
     print(f"Generating white noise with notch at {notch_freq} Hz...")
-    print(f"Duration: {duration} seconds ({duration/60:.1f} minutes)")
+    print(f"Duration: {duration} seconds ({duration / 60:.1f} minutes)")
     print(f"Volume: {volume * 100:.0f}%")
 
     sample_rate = 44100
@@ -198,16 +206,49 @@ def play_notched_white_noise(notch_freq, duration=60, volume=0.2, quality_factor
 
     try:
         with sd.OutputStream(
-            samplerate=sample_rate, channels=1, callback=audio_callback
+            samplerate=sample_rate, channels=1, callback=audio_callback, dtype="float32"
         ):
             sd.sleep(int(duration * 1000))  # Sleep in milliseconds
         print("\nPlayback complete!")
     except KeyboardInterrupt:
         print(
-            f"\nPlayback stopped by user after {elapsed_samples[0]/sample_rate:.1f} seconds."
+            f"\nPlayback stopped by user after {elapsed_samples[0] / sample_rate:.1f} seconds."
         )
     except Exception as e:
-        print(f"\nPlayback stopped: {e}")
+        print(f"\nError during playback: {e}")
+        print("\nTroubleshooting:")
+        print("- Run with --list-devices to see available audio devices")
+        print("- Use --device <number> to select a specific device")
+        print(
+            "- Check if your audio system is working (try playing audio in another app)"
+        )
+
+
+def list_audio_devices():
+    """List all available audio devices."""
+    print("Available audio devices:")
+    print("=" * 70)
+    devices = sd.query_devices()
+    if devices is None or len(devices) == 0:
+        print("No audio devices found!")
+        print("\nThis could mean:")
+        print("- You're running in WSL without audio support")
+        print("- No audio backend is installed (try: sudo apt install pulseaudio)")
+        print("- Audio permissions issue")
+        return False
+
+    for i, device in enumerate(devices):
+        print(f"\nDevice {i}: {device['name']}")
+        print(
+            f"  Inputs: {device['max_input_channels']}, Outputs: {device['max_output_channels']}"
+        )
+        print(f"  Default sample rate: {device['default_samplerate']}")
+
+    default_input, default_output = sd.default.device
+    print(f"\nDefault input device: {default_input}")
+    print(f"Default output device: {default_output}")
+    print("=" * 70)
+    return True
 
 
 def main():
@@ -218,7 +259,7 @@ def main():
         "-f",
         "--frequency",
         type=float,
-        required=True,
+        required=False,
         help="Frequency in Hz (e.g., 8000 for 8 kHz)",
     )
     parser.add_argument(
@@ -248,8 +289,41 @@ def main():
         default=30,
         help="Notch filter Q factor - higher = narrower notch (default: 30)",
     )
+    parser.add_argument(
+        "--list-devices",
+        action="store_true",
+        help="List all available audio devices and exit",
+    )
+    parser.add_argument(
+        "--device",
+        type=int,
+        default=None,
+        help="Select specific output device by number (use --list-devices to see options)",
+    )
 
     args = parser.parse_args()
+
+    # Handle device listing
+    if args.list_devices:
+        list_audio_devices()
+        return
+
+    # Check if frequency is provided (not needed for --list-devices)
+    if args.frequency is None:
+        parser.error(
+            "the following arguments are required: -f/--frequency (unless using --list-devices)"
+        )
+
+    # Set the device if specified
+    if args.device is not None:
+        try:
+            sd.default.device = args.device
+            device_info = sd.query_devices(args.device)
+            print(f"Using audio device {args.device}: {device_info['name']}")
+        except Exception as e:
+            print(f"Error setting device {args.device}: {e}")
+            print("\nRun with --list-devices to see available devices")
+            return
 
     # Set default duration based on mode
     if args.duration is None:
